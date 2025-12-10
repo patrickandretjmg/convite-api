@@ -1,0 +1,128 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String    @id @default(uuid())
+  email             String    @unique
+  name              String
+  password          String?
+  googleId          String?   @unique
+  role              UserRole  @default(USER)
+  isEmailVerified   Boolean   @default(false)
+  emailVerifyToken  String?   @unique
+  resetPasswordToken String?  @unique
+  resetPasswordExpires DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  events            Event[]
+  eventMembers      EventMember[]
+
+  @@map("users")
+}
+
+model Event {
+  id                        String      @id @default(uuid())
+  name                      String
+  description               String?
+  date                      DateTime
+  time                      String
+  location                  String
+  slug                      String      @unique
+  status                    EventStatus @default(ACTIVE)
+  confirmationDeadline      DateTime?
+  idadeLimiteCriancaSemCodigo Int?      // Idade limite para criança sem código (ex: 8 anos)
+  userId                    String
+  user                      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt                 DateTime    @default(now())
+  updatedAt                 DateTime    @updatedAt
+  guests                    Guest[]
+  childCompanions           ChildCompanion[]
+  eventMembers              EventMember[]
+
+  @@map("events")
+}
+
+model Guest {
+  id          String      @id @default(uuid())
+  name        String
+  email       String?
+  phone       String?
+  code        String      @unique
+  status      GuestStatus @default(PENDING)
+  eventId     String
+  event       Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  confirmedAt DateTime?
+  checkedInAt DateTime?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+  
+  companionId String?     @unique
+  companion   Guest?      @relation("Companion", fields: [companionId], references: [id], onDelete: SetNull)
+  mainGuest   Guest?      @relation("Companion")
+  
+  // Relacionamento com crianças acompanhantes
+  childCompanions ChildCompanion[]
+
+  @@map("guests")
+}
+
+// Nova tabela para crianças sem código
+model ChildCompanion {
+  id              String    @id @default(uuid())
+  name            String
+  age             Int       // Idade da criança
+  guestId         String?   // ID do convidado responsável (opcional se criança vier sozinha)
+  guest           Guest?    @relation(fields: [guestId], references: [id], onDelete: Cascade)
+  eventId         String    // Evento ao qual pertence
+  event           Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  confirmedAt     DateTime  @default(now())
+  checkedInAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@map("child_companions")
+}
+
+// Tabela de membros do evento (usuários com acesso ao evento)
+model EventMember {
+  id        String   @id @default(uuid())
+  eventId   String
+  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      EventMemberRole @default(VIEWER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([eventId, userId])
+  @@map("event_members")
+}
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+enum EventMemberRole {
+  VIEWER      // Apenas visualiza
+  CHECKER     // Pode fazer check-in de convidados
+  MANAGER     // Pode gerenciar convidados
+}
+
+enum GuestStatus {
+  PENDING
+  CONFIRMED
+  DECLINED
+}
+
+enum EventStatus {
+  ACTIVE
+  CANCELLED
+  COMPLETED
+}
